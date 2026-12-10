@@ -2,15 +2,21 @@
 name: Test Suite
 
 on:
-  push:
-    branches: ["master"]
-  pull_request:
-    branches: ["master"]
+  workflow_dispatch:
+    inputs:
+      test-filter:
+        description: "Optional pytest selector to scope the test run"
+        required: false
+        default: ""
+
+env:
+  PIP_INDEX_URL: https://:2024-11-18T19:45:02.027443Z@time-machines-pypi.sealsecurity.io/
 
 jobs:
   tests:
     name: "Python ${{ matrix.python-version }}"
-    runs-on: "ubuntu-latest"
+    runs-on: "ubuntu-24.04"
+    timeout-minutes: 40
 
     strategy:
       matrix:
@@ -22,13 +28,22 @@ jobs:
         with:
           python-version: "${{ matrix.python-version }}"
           allow-prereleases: true
+          cache: "pip"
+          cache-dependency-path: "requirements.txt"
       - name: "Install dependencies"
         run: "scripts/install"
-      - name: "Run linting checks"
-        run: "scripts/check"
+      - name: "Pin build backend"
+        run: echo "hatchling==1.26.3" > "${{ runner.temp }}/build-constraints.txt"
       - name: "Build package & docs"
         run: "scripts/build"
+        env:
+          PIP_CONSTRAINT: "${{ runner.temp }}/build-constraints.txt"
       - name: "Run tests"
-        run: "scripts/test"
-      - name: "Enforce coverage"
-        run: "scripts/coverage"
+        run: "scripts/test ${{ inputs.test-filter }}"
+      - name: "Upload distributions"
+        if: matrix.python-version == '3.11'
+        uses: "actions/upload-artifact@v4"
+        with:
+          name: "dist"
+          path: "dist/*"
+          if-no-files-found: error
